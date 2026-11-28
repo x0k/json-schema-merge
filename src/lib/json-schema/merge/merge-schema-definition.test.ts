@@ -222,6 +222,8 @@ describe("schemaDefinitionMerger option", () => {
     expect(merger.mergeDependencies).toBeTypeOf("function");
     expect(merger.propertiesAssigner).toBeTypeOf("function");
     expect(merger.itemsAssigner).toBeTypeOf("function");
+    expect(merger.conditionAssigner).toBeTypeOf("function");
+    expect(merger.containsAssigner).toBeTypeOf("function");
   });
 
   it("returns the default merger for delegation", () => {

@@ -212,13 +212,15 @@ export const ITEMS_ASSIGNER_KEYS = [
   "additionalItems",
 ] as const satisfies SchemaKey[];
 
-const CONDITION_ASSIGNER_KEYS = [
+export const CONDITION_ASSIGNER_KEYS = [
   "if",
   "then",
   "else",
 ] as const satisfies SchemaKey[];
 
-const CONTAINS_ASSIGNER_KEYS = ["contains"] as const satisfies SchemaKey[];
+export const CONTAINS_ASSIGNER_KEYS = [
+  "contains",
+] as const satisfies SchemaKey[];
 
 function assignCondition(target: JSONSchema7, source: JSONSchema7) {
   if (source.if !== undefined) {
@@ -1252,5 +1254,7 @@ export function createMerger({
     mergeDependencies,
     propertiesAssigner,
     itemsAssigner,
+    conditionAssigner,
+    containsAssigner,
   };
 }
