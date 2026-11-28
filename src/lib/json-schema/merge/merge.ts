@@ -1241,7 +1241,7 @@ export function createMerger({
     required: union,
     ...mergers,
   } satisfies {
-    [K in Exclude<SchemaKey, AssignerKey>]: Merger<
+    [K in Exclude<SchemaKey, AssignerKey>]-?: Merger<
       Exclude<JSONSchema7[K], undefined>
     >;
   });
