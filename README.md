@@ -21,9 +21,7 @@ npm i @x0k/json-schema-merge
 
 **Non-goals**
 
-- Support for drafts other than Draft-07
-- Handling invalid or incorrect JSON Schemas (the merge result is undefined)
-- Resolving `$ref` references (see [json-schema-ref-parser](https://github.com/APIDevTools/json-schema-ref-parser))
+- Support for invalid JSON Schemas
 
 ## Usage
 
@@ -213,6 +211,35 @@ export interface MergeOptions {
   checks?: Iterable<CheckEntry<SchemaKey, SchemaKey>>;
 }
 ```
+
+### Resolving `$ref`
+
+You can resolve references as follows:
+
+```ts
+import { createMerger } from "@x0k/json-schema-merge";
+import type { JSONSchema7Definition } from "json-schema";
+
+const registry = new Map<string, JSONSchema7Definition>([
+  ["#/definitions/positiveInteger", { type: "integer", minimum: 0 }],
+]);
+
+const resolveRef = (def: JSONSchema7Definition) =>
+  (typeof def !== "boolean" &&
+    def.$ref !== undefined &&
+    registry.get(def.$ref)) ||
+  def;
+
+const merger = createMerger({
+  schemaDefinitionMerger(left, right) {
+    return merger.mergeSchemaDefinitions(resolveRef(left), resolveRef(right));
+  },
+});
+```
+
+This is a simplified implementation. A real-world implementation should also handle recursive schemas and `$id` scopes.
+
+If asynchronous resolution is required, resolve references before merging, for example with [json-schema-ref-parser](https://github.com/APIDevTools/json-schema-ref-parser).
 
 ## Compatibility
 
