@@ -1,5 +1,13 @@
 # @x0k/json-schema-merge
 
+## 1.3.0
+
+### Minor Changes
+
+- [#26](https://github.com/x0k/json-schema-merge/pull/26) [`568ace5`](https://github.com/x0k/json-schema-merge/commit/568ace508b35d7b8e5ac205964d2f6f8a978a44e) Thanks [@x0k](https://github.com/x0k)! - Export `flattenAllOfSchemaDefinitions` so custom shallow `allOf` merges can reuse the same flattening as `createShallowAllOfMerge`.
+
+- [#26](https://github.com/x0k/json-schema-merge/pull/26) [`b0dc842`](https://github.com/x0k/json-schema-merge/commit/b0dc84245072873d5b26c2a69928117de86c5202) Thanks [@x0k](https://github.com/x0k)! - Add the `schemaDefinitionMerger` option to `createMerger`. It replaces the default merge of two schema definitions, including `false` and allow-any schemas, and nested merges call it again. The `mergeSchemaDefinitions` function returned by `createMerger` performs the default merge, so a custom merger can delegate to it. `createMerger` also returns its default helpers (`mergeRecordsOfSchemaDefinitions`, `mergeArraysOfSchemaDefinition`, `mergeDependencies`, `propertiesAssigner`, `itemsAssigner`, `conditionAssigner`, and `containsAssigner`) so they can be wrapped and passed back through `mergers` and `assigners`; `PROPERTIES_ASSIGNER_KEYS`, `ITEMS_ASSIGNER_KEYS`, `CONDITION_ASSIGNER_KEYS`, and `CONTAINS_ASSIGNER_KEYS` are exported for the corresponding keyword groups.
+
 ## 1.2.0
 
 ### Minor Changes
