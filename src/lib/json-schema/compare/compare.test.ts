@@ -6,7 +6,7 @@ import { createComparator } from "./compare.ts";
 
 const DOES_NOT_MATCH = false;
 
-const { compareSchemaDefinitions } = createComparator();
+const { compareSchemaDefinitions, compareSchemaValues } = createComparator();
 
 function isEqual(a: JSONSchema7Definition, b: JSONSchema7Definition) {
   return compareSchemaDefinitions(a, b) === 0;
@@ -1182,6 +1182,96 @@ describe("comparison", () => {
       expect(typeof compareSchemaDefinitions(schema, {})).toBe("number");
       expect(Math.sign(compareSchemaDefinitions(schema, {}))).toBe(1);
       expect(Math.sign(compareSchemaDefinitions({}, schema))).toBe(-1);
+    });
+
+    it("returns zero for identical references", () => {
+      const schema: JSONSchema7 = {
+        type: "object",
+        properties: { foo: { type: "string" } },
+      };
+      expect(compareSchemaDefinitions(schema, schema)).toBe(0);
+      expect(compareSchemaDefinitions(schema, { ...schema })).toBe(0);
+    });
+
+    it("returns zero for identical schema values", () => {
+      expect(compareSchemaValues(null, null)).toBe(0);
+    });
+
+    it("compares schemas with different key sets antisymmetrically", () => {
+      const a: JSONSchema7 = { required: ["a"] };
+      const b: JSONSchema7 = { title: "x", type: "string" };
+      const ab = compareSchemaDefinitions(a, b);
+      const ba = compareSchemaDefinitions(b, a);
+      expect(ab).not.toBe(0);
+      expect(Math.sign(ab)).toBe(-Math.sign(ba));
+    });
+
+    it("deduplicates equal schemas separated by another schema", () => {
+      const schema: JSONSchema7 = { required: ["a"] };
+      const other: JSONSchema7 = { title: "x", type: "string" };
+      expect(
+        isEqual(
+          { allOf: [schema, other, { ...schema }] },
+          { allOf: [schema, other] }
+        )
+      ).toBe(true);
+    });
+
+    it("sees top-level keys added after a previous comparison", () => {
+      const a: JSONSchema7 = {};
+      const b: JSONSchema7 = { type: "string" };
+      expect(isEqual(a, b)).toBe(false);
+      a.type = "string";
+      expect(isEqual(a, b)).toBe(true);
+    });
+
+    it("sees nested schema keys added after a previous comparison", () => {
+      const nested: JSONSchema7 = {};
+      const a: JSONSchema7 = { items: nested };
+      const b: JSONSchema7 = { items: { type: "string" } };
+      expect(isEqual(a, b)).toBe(false);
+      nested.type = "string";
+      expect(isEqual(a, b)).toBe(true);
+    });
+
+    it("treats undefined values as absent keys", () => {
+      compare({ title: undefined }, {}, true);
+      compare(
+        { properties: { foo: { type: undefined } } },
+        { properties: { foo: {} } },
+        true
+      );
+    });
+
+    it("ignores inherited schema properties", () => {
+      const withInherited = Object.create({
+        title: "inherited",
+      }) as JSONSchema7;
+      expect(isEqual(withInherited, {})).toBe(true);
+      expect(isEqual({ title: "inherited" }, withInherited)).toBe(false);
+    });
+
+    it("is stable across repeated comparisons with shared caches", () => {
+      const sortedKeysCache = new WeakMap<Record<string, any>, string[]>();
+      const deduplicationCache = new WeakMap<any[], any[]>();
+      const { compareSchemaDefinitions: cmp } = createComparator({
+        sortedKeysCache,
+        deduplicationCache,
+      });
+      const properties: Record<string, JSONSchema7Definition> = {
+        foo: { type: "string", minLength: 1 },
+      };
+      const allOf: JSONSchema7Definition[] = [{ required: ["foo"] }];
+      const a: JSONSchema7 = { type: "object", properties, allOf };
+      const b: JSONSchema7 = {
+        allOf: [{ required: ["foo"] }],
+        properties: { foo: { minLength: 1, type: "string" } },
+        type: "object",
+      };
+      expect(cmp(a, b)).toBe(0);
+      expect(cmp(a, b)).toBe(0);
+      expect(sortedKeysCache.has(properties)).toBe(true);
+      expect(deduplicationCache.has(allOf)).toBe(true);
     });
 
     it("compares an own __proto__ key as an own property", () => {

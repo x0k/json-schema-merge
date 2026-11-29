@@ -52,6 +52,9 @@ export function isArrayEmpty<T>(arr: T[]): arr is [] {
 
 export function createArrayComparator<T>(compare: (a: T, b: T) => number) {
   return (a: T[], b: T[]) => {
+    if (a === b) {
+      return 0;
+    }
     const d = a.length - b.length;
     if (d !== 0) {
       return d;
