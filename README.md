@@ -250,6 +250,8 @@ It can be used as a drop-in alternative with the following differences:
 ### Compared to `json-schema-compare`
 
 - See the usage of the `DOES_NOT_MATCH` constant in the [comparison test](./src/lib/json-schema/compare/compare.test.ts)
+- Roughly 2–20x faster, up to ~80x when deduplication short-circuits
+- Roughly 6x smaller (minified + gzipped, including dependencies)
 
 ### Compared to `json-schema-merge-allof`
 
@@ -259,6 +261,8 @@ It can be used as a drop-in alternative with the following differences:
 - Support for merging `if`, `then` and `else` keywords
 - Fixed merging of regular expressions (see [comparison test](./src/lib/json-schema/merge/patterns.test.ts))
 - Built-in schema consistency checks (e.g. `minimum` ≤ `maximum`)
+- Roughly 9–55x faster
+- Roughly 4x smaller (minified + gzipped, including dependencies)
 
 ## License
 
