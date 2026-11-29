@@ -1,5 +1,11 @@
 # @x0k/json-schema-merge
 
+## 1.3.1
+
+### Patch Changes
+
+- [#28](https://github.com/x0k/json-schema-merge/pull/28) [`709d14d`](https://github.com/x0k/json-schema-merge/commit/709d14d5f3598bf73d3ca997cfeb41e34fef7b44) Thanks [@x0k](https://github.com/x0k)! - Improve `createComparator` performance. The per-comparison merged-key `Set` and `Object.hasOwn` calls are gone, schema keys are compared in a canonical order, and identical values/arrays/schema definitions short-circuit. Benchmarked on compiled code in plain Node, comparisons of large and realistic schemas are roughly 1.8–2x faster.
+
 ## 1.3.0
 
 ### Minor Changes
