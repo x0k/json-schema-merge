@@ -12,7 +12,7 @@ import {
   isArrayEmpty,
 } from "../../array.ts";
 import { weakMemoize } from "../../memoize.ts";
-import { getOwn, isRecordEmpty } from "../../object.ts";
+import { isRecordEmpty } from "../../object.ts";
 import { type Comparator, ascComparator } from "../../ord.ts";
 import { isAllowAnySchema, isSchemaObject } from "../json-schema.ts";
 
@@ -49,33 +49,15 @@ function compareSchemaPrimitive(
     : PRIMITIVE_TYPE_ORDER[ta] - PRIMITIVE_TYPE_ORDER[tb];
 }
 
-function insertUniqueValues<K>(mutableTarget: K[], mutableSource: K[]): K[] {
-  const tl = mutableTarget.length;
-  if (tl === 0) return mutableSource;
-  const sl = mutableSource.length;
-  if (sl === 0) return mutableTarget;
-  if (sl > tl) {
-    const t = mutableTarget;
-    mutableTarget = mutableSource;
-    mutableSource = t;
-  }
-  const seen = new Set(mutableTarget);
-  const l = mutableSource.length;
-  for (let i = 0; i < l; i++) {
-    const key = mutableSource[i]!;
-    if (!seen.has(key)) {
-      mutableTarget.push(key);
-    }
-  }
-  return mutableTarget;
-}
-
 function createCmpMatcher<T, E extends T>(
   isEmpty: (v: T) => v is E,
   compare: Comparator<Exclude<T, E>>,
   compareEmpty: Comparator<E> = zero
 ) {
   return (a: T, b: T) => {
+    if (a === b) {
+      return 0;
+    }
     if (isEmpty(a)) {
       if (isEmpty(b)) {
         return compareEmpty(a, b);
@@ -108,6 +90,25 @@ function createArrayOrItemComparator<T, T1>(
   compareArray: Comparator<T1[]>
 ) {
   return createCmpMatcher<T | T1[], T1[]>(Array.isArray, compare, compareArray);
+}
+
+function createRecordsWithEmptyDefaultComparator<R extends Record<string, any>>(
+  compare: Comparator<R>
+) {
+  return (a: R | undefined, b: R | undefined) => {
+    if (a === b) {
+      return 0;
+    }
+    if (a === undefined) {
+      return b === undefined || isRecordEmpty(b) ? 0 : -1;
+    }
+    if (b === undefined) {
+      return isRecordEmpty(a) ? 0 : 1;
+    }
+    // Both records are present, so the record comparator already orders
+    // empty and non-empty records correctly.
+    return compare(a, b);
+  };
 }
 
 const compareOptionalSameTypeSchemaPrimitives =
@@ -149,7 +150,9 @@ export function createComparator({
       }
       for (let i = 0; i < l; i++) {
         const key = aKeys[i]!;
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        // Sorted keys come from `Object.keys`, so reads are always own keys.
+        // The cache assumes record keys do not change after the first
+        // comparison.
         const cmp = compare(a[key], b[key]);
         if (cmp !== 0) {
           return cmp;
@@ -172,32 +175,121 @@ export function createComparator({
   const compareArrayOfSameTypePrimitivesWithDeduplication =
     createArrayComparatorWithDeduplication(ascComparator);
 
+  function compareSchemaObjectsSortedKeys(
+    a: JSONSchema7,
+    b: JSONSchema7,
+    aKeys: (keyof JSONSchema7)[],
+    bKeys: (keyof JSONSchema7)[]
+  ): number {
+    const al = aKeys.length;
+    const bl = bKeys.length;
+    let ai = 0;
+    let bi = 0;
+    while (ai < al && bi < bl) {
+      const ak = aKeys[ai]!;
+      const bk = bKeys[bi]!;
+      let key: keyof JSONSchema7;
+      let av: JSONSchema7[keyof JSONSchema7] | undefined;
+      let bv: JSONSchema7[keyof JSONSchema7] | undefined;
+      if (ak === bk) {
+        key = ak;
+        ai++;
+        bi++;
+        av = a[key];
+        bv = b[key];
+      } else if (ak < bk) {
+        key = ak;
+        ai++;
+        av = a[key];
+        bv = undefined;
+      } else {
+        key = bk;
+        bi++;
+        av = undefined;
+        bv = b[key];
+      }
+      if (av === bv) {
+        continue;
+      }
+      // `COMPARATORS` has a null prototype, so inherited keys cannot leak in.
+      const cmp = COMPARATORS[key] ?? compareOptionalSchemaValues;
+      const d = cmp(av as undefined, bv as undefined);
+      if (d !== 0) {
+        return d;
+      }
+    }
+    while (ai < al) {
+      const key = aKeys[ai++]!;
+      const av = a[key];
+      if (av === undefined) {
+        continue;
+      }
+      // `COMPARATORS` has a null prototype, so inherited keys cannot leak in.
+      const cmp = COMPARATORS[key] ?? compareOptionalSchemaValues;
+      const d = cmp(av as unknown as undefined, undefined);
+      if (d !== 0) {
+        return d;
+      }
+    }
+    while (bi < bl) {
+      const key = bKeys[bi++]!;
+      const bv = b[key];
+      if (bv === undefined) {
+        continue;
+      }
+      // `COMPARATORS` has a null prototype, so inherited keys cannot leak in.
+      const cmp = COMPARATORS[key] ?? compareOptionalSchemaValues;
+      const d = cmp(undefined, bv as unknown as undefined);
+      if (d !== 0) {
+        return d;
+      }
+    }
+    return 0;
+  }
+
   function compareSchemaDefinitions(
     a: JSONSchema7Definition,
     b: JSONSchema7Definition
   ) {
+    if (a === b) {
+      return 0;
+    }
     if (isSchemaObject(a)) {
       if (isSchemaObject(b)) {
         const aKeys = Object.keys(a) as (keyof JSONSchema7)[];
         const bKeys = Object.keys(b) as (keyof JSONSchema7)[];
-        const allKeys = insertUniqueValues(aKeys, bKeys);
-        const l = allKeys.length;
-        for (let i = 0; i < l; i++) {
-          const key = allKeys[i]!;
-          const av = getOwn(a, key);
-          const bv = getOwn(b, key);
-          if (av === bv) {
-            continue;
+        const al = aKeys.length;
+        const bl = bKeys.length;
+        // The common case has both schemas in the same key order. Compare
+        // values while checking the keys so this path walks each key once.
+        if (al === bl) {
+          let i = 0;
+          let valueDiff = 0;
+          for (; i < al; i++) {
+            const key = aKeys[i]!;
+            if (key !== bKeys[i]) {
+              break;
+            }
+            if (valueDiff !== 0) {
+              continue;
+            }
+            const av = a[key];
+            const bv = b[key];
+            if (av === bv) {
+              continue;
+            }
+            // `COMPARATORS` has a null prototype, so inherited keys cannot
+            // leak in.
+            const cmp = COMPARATORS[key] ?? compareOptionalSchemaValues;
+            valueDiff = cmp(av as undefined, bv as undefined);
           }
-          // `COMPARATORS` has a null prototype, so inherited keys cannot leak
-          // in.
-          const cmp = COMPARATORS[key] ?? compareOptionalSchemaValues;
-          const d = cmp(av as undefined, bv as undefined);
-          if (d !== 0) {
-            return d;
+          if (i === al) {
+            return valueDiff;
           }
         }
-        return 0;
+        aKeys.sort();
+        bKeys.sort();
+        return compareSchemaObjectsSortedKeys(a, b, aKeys, bKeys);
       }
       return b === true && isRecordEmpty(a) ? 0 : 1;
     }
@@ -220,6 +312,9 @@ export function createComparator({
   );
 
   function compareSchemaValues(a: SchemaValue, b: SchemaValue): number {
+    if (a === b) {
+      return 0;
+    }
     if (a === null) {
       return -1;
     }
@@ -234,8 +329,7 @@ export function createComparator({
   );
 
   const compareRecordOfOptionalSchemasWithEmptyRecordDefault =
-    createNarrowingOptionalComparator(
-      isRecordEmpty,
+    createRecordsWithEmptyDefaultComparator(
       createRecordsComparator<Record<string, JSONSchema7Definition>>(
         compareOptionalSchemaDefinitions
       )
@@ -328,8 +422,7 @@ export function createComparator({
     patternProperties: compareRecordOfOptionalSchemasWithEmptyRecordDefault,
     additionalProperties: compareSchemaDefinitionsWithEmptyDefinitionDefault,
     additionalItems: compareSchemaDefinitionsWithEmptyDefinitionDefault,
-    dependencies: createNarrowingOptionalComparator(
-      isRecordEmpty,
+    dependencies: createRecordsWithEmptyDefaultComparator(
       createRecordsComparator(
         createOptionalComparator(
           createArrayOrItemComparator(
